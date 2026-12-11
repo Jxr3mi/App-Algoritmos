@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Product
+import com.example.domain.InventoryLogic
 import com.example.ui.components.formatUsd
 import com.example.ui.components.tabular
 import com.example.ui.theme.CrimsonContainer
@@ -82,10 +83,9 @@ fun ProductEditorSheet(
     }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    val parsedCost = unitCostText.replace(",", ".").toDoubleOrNull() ?: 0.0
-    val parsedPrice = salePriceText.replace(",", ".").toDoubleOrNull() ?: 0.0
-    val previewProfit = parsedPrice - parsedCost
-    val previewMargin = if (parsedPrice > 0.0) (previewProfit / parsedPrice) * 100.0 else 0.0
+    val profitPreview = InventoryLogic.previewProfit(unitCostText, salePriceText)
+    val previewProfit = profitPreview.unitProfit
+    val previewMargin = profitPreview.marginPercent
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -255,32 +255,28 @@ fun ProductEditorSheet(
                 }
                 Button(
                     onClick = {
-                        val cleanName = name.trim()
-                        val cleanCat = category.trim()
-                        val cost = unitCostText.replace(",", ".").toDoubleOrNull()
-                        val price = salePriceText.replace(",", ".").toDoubleOrNull()
-                        val stock = stockText.toLongOrNull()
-                        val threshold = thresholdText.toLongOrNull()
-
-                        when {
-                            cleanName.isBlank() -> validationError = "Ingresa el nombre del producto."
-                            cleanCat.isBlank() -> validationError = "Ingresa la categoría del producto."
-                            cost == null || cost < 0.0 -> validationError = "Ingresa un costo válido (>= 0)."
-                            price == null || price < 0.0 -> validationError = "Ingresa un precio válido (>= 0)."
-                            stock == null || stock < 0L -> validationError = "Ingresa una cantidad en stock válida."
-                            threshold == null || threshold < 0L -> validationError = "Ingresa un umbral de alerta válido."
-                            else -> {
-                                validationError = null
-                                onSave(
-                                    cleanName,
-                                    description.trim(),
-                                    cleanCat,
-                                    cost,
-                                    price,
-                                    stock,
-                                    threshold,
-                                )
-                            }
+                        val parsed = InventoryLogic.validateProductForm(
+                            name,
+                            description,
+                            category,
+                            unitCostText,
+                            salePriceText,
+                            stockText,
+                            thresholdText,
+                        )
+                        if (!parsed.isValid) {
+                            validationError = parsed.errorMessage
+                        } else {
+                            validationError = null
+                            onSave(
+                                parsed.name,
+                                parsed.description,
+                                parsed.category,
+                                parsed.unitCost,
+                                parsed.salePrice,
+                                parsed.stockQuantity,
+                                parsed.lowStockThreshold,
+                            )
                         }
                     },
                     enabled = !isBusy,

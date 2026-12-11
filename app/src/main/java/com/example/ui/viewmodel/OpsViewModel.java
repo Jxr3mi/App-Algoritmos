@@ -14,7 +14,9 @@ import com.example.data.repository.OpsRepository;
 import com.example.data.repository.OpsRepository.ActionCallback;
 import com.example.data.repository.OpsRepository.DataListener;
 import com.example.data.repository.OpsRepository.OrderLineRequest;
+import com.example.domain.AppMenuOption;
 import com.example.domain.DashboardCalculator;
+import com.example.domain.InventoryStockFilter;
 import com.google.firebase.firestore.ListenerRegistration;
 import java.util.Collections;
 import java.util.HashSet;
@@ -50,6 +52,10 @@ public class OpsViewModel extends ViewModel {
     private final MutableStateFlow<String> selectedWorkspaceId = StateFlowKt.MutableStateFlow(null);
     private final MutableStateFlow<String> actionMessage = StateFlowKt.MutableStateFlow(null);
     private final MutableStateFlow<Boolean> isBusy = StateFlowKt.MutableStateFlow(false);
+    private final MutableStateFlow<AppMenuOption> currentMenuOption =
+            StateFlowKt.MutableStateFlow(AppMenuOption.DASHBOARD);
+    private final MutableStateFlow<InventoryStockFilter> inventoryStockFilter =
+            StateFlowKt.MutableStateFlow(InventoryStockFilter.ALL);
 
     private final MutableStateFlow<UiState<List<Workspace>>> workspacesState =
             StateFlowKt.MutableStateFlow(new UiState.Loading<>());
@@ -294,6 +300,33 @@ public class OpsViewModel extends ViewModel {
 
     public StateFlow<DashboardMetrics> getDashboardMetrics() {
         return dashboardMetrics;
+    }
+
+    public StateFlow<AppMenuOption> getCurrentMenuOption() {
+        return currentMenuOption;
+    }
+
+    public StateFlow<InventoryStockFilter> getInventoryStockFilter() {
+        return inventoryStockFilter;
+    }
+
+    public void selectMenuOption(AppMenuOption option) {
+        if (option == null) {
+            return;
+        }
+        if (option == AppMenuOption.INVENTORY) {
+            inventoryStockFilter.setValue(InventoryStockFilter.ALL);
+        }
+        currentMenuOption.setValue(option);
+    }
+
+    public void openInventoryLowStockAlerts() {
+        inventoryStockFilter.setValue(InventoryStockFilter.LOW_STOCK);
+        currentMenuOption.setValue(AppMenuOption.INVENTORY);
+    }
+
+    public void navigateBackToDashboard() {
+        currentMenuOption.setValue(AppMenuOption.DASHBOARD);
     }
 
     public void selectWorkspace(String workspaceId) {

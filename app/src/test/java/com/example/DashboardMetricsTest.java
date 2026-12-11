@@ -10,7 +10,15 @@ import com.example.data.model.OrderChannel;
 import com.example.data.model.OrderItem;
 import com.example.data.model.OrderStatus;
 import com.example.data.model.Product;
+import com.example.data.repository.OpsRepository.OrderLineRequest;
+import com.example.domain.AppMenuOption;
 import com.example.domain.DashboardCalculator;
+import com.example.domain.InventoryLogic;
+import com.example.domain.InventoryLogic.ParsedProductInput;
+import com.example.domain.InventoryStockFilter;
+import com.example.domain.OrderSummaryCalculator;
+import com.example.domain.OrderSummaryCalculator.OrderPreviewTotals;
+import com.example.domain.OrdersLogic;
 import com.example.domain.StarterGroceryCatalog;
 import com.example.domain.StarterGroceryCatalog.GrocerySeedItem;
 import com.google.firebase.Timestamp;
@@ -18,9 +26,11 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.junit.Test;
 
@@ -141,5 +151,56 @@ public class DashboardMetricsTest {
             }
             assertTrue("Missing starter grocery item for: " + keyword, found);
         }
+    }
+
+    @Test
+    public void orderSummaryCalculatorSumsProductsCostsAndProfitsCorrectly() {
+        Product leche = new Product("p1", "ws1", Collections.emptyList(), "Leche", "", "Lácteos", 0.95, 1.50, 10L, 3L);
+        Product arroz = new Product("p2", "ws1", Collections.emptyList(), "Arroz", "", "Granos", 1.10, 1.75, 20L, 5L);
+        Product agotado = new Product("p3", "ws1", Collections.emptyList(), "Sal", "", "Despensa", 0.40, 0.80, 0L, 2L);
+
+        List<Product> catalog = Arrays.asList(leche, arroz, agotado);
+        List<Product> available = OrderSummaryCalculator.filterAvailableProducts(catalog, "");
+        assertEquals(2, available.size());
+
+        Map<String, Long> quantities = new HashMap<>();
+        quantities.put("p1", 3L);
+        quantities.put("p2", 2L);
+
+        List<OrderLineRequest> lines = OrderSummaryCalculator.buildSelectedLines(catalog, quantities);
+        OrderPreviewTotals totals = OrderSummaryCalculator.calculateOrderTotals(lines);
+
+        assertEquals(8.00, totals.getTotalRevenue(), 0.001);
+        assertEquals(5.05, totals.getTotalCost(), 0.001);
+        assertEquals(2.95, totals.getNetProfit(), 0.001);
+        assertEquals(5L, totals.getTotalUnits());
+        assertEquals(2, totals.getLineCount());
+
+        assertTrue(OrderSummaryCalculator.canIncrement(leche, 9L));
+        assertFalse(OrderSummaryCalculator.canIncrement(leche, 10L));
+        assertTrue(OrderSummaryCalculator.canDecrement(1L));
+        assertFalse(OrderSummaryCalculator.canDecrement(0L));
+    }
+
+    @Test
+    public void inventoryAndMenuLogicValidateAndFilterCorrectly() {
+        Product low = new Product("p1", "ws1", Collections.emptyList(), "Galletas", "", "Snacks", 0.60, 1.10, 4L, 5L);
+        Product ok = new Product("p2", "ws1", Collections.emptyList(), "Agua", "", "Bebidas", 0.30, 0.75, 40L, 10L);
+        List<Product> products = Arrays.asList(low, ok);
+
+        assertEquals(1, InventoryLogic.countAttentionProducts(products));
+        assertEquals(1, InventoryLogic.filterProducts(products, "", InventoryStockFilter.LOW_STOCK, "Todas").size());
+        assertEquals(1, InventoryLogic.filterProducts(products, "agua", InventoryStockFilter.ALL, "Todas").size());
+
+        ParsedProductInput validInput = InventoryLogic.validateProductForm(
+                "Aceite 1L", "Botella", "Despensa", "1.80", "2.90", "15", "4"
+        );
+        assertTrue(validInput.isValid());
+        assertEquals(2.90, validInput.getSalePrice(), 0.001);
+
+        assertTrue(AppMenuOption.DASHBOARD.showsNewOrderButton());
+        assertFalse(AppMenuOption.INVENTORY.showsNewOrderButton());
+        assertTrue(AppMenuOption.INVENTORY.isSecondaryScreen());
+        assertEquals(0, OrdersLogic.filterOrders(Collections.emptyList(), "", null).size());
     }
 }

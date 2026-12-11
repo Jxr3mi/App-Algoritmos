@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Product
 import com.example.data.model.UiState
+import com.example.domain.InventoryLogic
+import com.example.domain.InventoryStockFilter
 import com.example.ui.components.EmptyStatePanel
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.components.formatUsd
@@ -64,12 +66,6 @@ import com.example.ui.theme.SlateOutline
 import com.example.ui.theme.SlateSurface
 import com.example.ui.theme.SlateSurfaceVariant
 import java.util.Locale
-
-enum class InventoryStockFilter(val label: String) {
-    ALL("Todos"),
-    LOW_STOCK("Stock bajo"),
-    OUT_OF_STOCK("Agotados"),
-}
 
 @Composable
 fun InventoryScreen(
@@ -109,26 +105,14 @@ fun InventoryScreen(
         is UiState.Success -> {
             val allProducts = productsState.data
             val categories = remember(allProducts) {
-                listOf("Todas") + allProducts.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+                InventoryLogic.extractCategories(allProducts)
             }
-            val attentionCount = remember(allProducts) { allProducts.count { it.needsAttention() } }
+            val attentionCount = remember(allProducts) {
+                InventoryLogic.countAttentionProducts(allProducts)
+            }
 
             val filteredProducts = remember(allProducts, searchQuery, stockFilter, selectedCategory) {
-                val query = searchQuery.trim().lowercase(Locale.getDefault())
-                allProducts.filter { p ->
-                    val matchesQuery = query.isBlank() ||
-                        p.name.lowercase(Locale.getDefault()).contains(query) ||
-                        p.category.lowercase(Locale.getDefault()).contains(query) ||
-                        p.description.lowercase(Locale.getDefault()).contains(query)
-                    val matchesCategory = selectedCategory == "Todas" ||
-                        p.category.equals(selectedCategory, ignoreCase = true)
-                    val matchesStock = when (stockFilter) {
-                        InventoryStockFilter.ALL -> true
-                        InventoryStockFilter.LOW_STOCK -> p.needsAttention()
-                        InventoryStockFilter.OUT_OF_STOCK -> p.hasNoStock()
-                    }
-                    matchesQuery && matchesCategory && matchesStock
-                }
+                InventoryLogic.filterProducts(allProducts, searchQuery, stockFilter, selectedCategory)
             }
 
             LazyColumn(

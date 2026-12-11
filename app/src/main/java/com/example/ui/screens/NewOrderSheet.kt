@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.OrderChannel
 import com.example.data.model.Product
 import com.example.data.repository.OpsRepository.OrderLineRequest
+import com.example.domain.OrderSummaryCalculator
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.components.formatUsd
 import com.example.ui.components.tabular
@@ -90,27 +91,20 @@ fun NewOrderSheet(
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val availableProducts = remember(products, productSearch) {
-        val q = productSearch.trim().lowercase(Locale.getDefault())
-        products.filter { p ->
-            p.stockQuantity > 0L &&
-                (q.isBlank() ||
-                    p.name.lowercase(Locale.getDefault()).contains(q) ||
-                    p.category.lowercase(Locale.getDefault()).contains(q) ||
-                    p.description.lowercase(Locale.getDefault()).contains(q))
-        }
+        OrderSummaryCalculator.filterAvailableProducts(products, productSearch)
     }
 
     val selectedLines = remember(products, quantities.toMap()) {
-        products.mapNotNull { product ->
-            val qty = quantities[product.id] ?: 0L
-            if (qty > 0L) OrderLineRequest(product, qty) else null
-        }
+        OrderSummaryCalculator.buildSelectedLines(products, quantities)
     }
 
-    val totalRevenue = selectedLines.sumOf { line -> line.product.salePrice * line.quantity }
-    val totalCost = selectedLines.sumOf { line -> line.product.unitCost * line.quantity }
-    val netProfit = totalRevenue - totalCost
-    val totalUnits = selectedLines.sumOf { line -> line.quantity }
+    val totals = remember(selectedLines) {
+        OrderSummaryCalculator.calculateOrderTotals(selectedLines)
+    }
+    val totalRevenue = totals.totalRevenue
+    val totalCost = totals.totalCost
+    val netProfit = totals.netProfit
+    val totalUnits = totals.totalUnits
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -238,7 +232,7 @@ fun NewOrderSheet(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = if (products.none { it.stockQuantity > 0L }) {
+                                text = if (!OrderSummaryCalculator.hasAnyProductWithStock(products)) {
                                     "No hay productos con stock disponible en este momento."
                                 } else {
                                     "Ningún producto disponible coincide con tu búsqueda."
@@ -268,12 +262,12 @@ fun NewOrderSheet(
                         product = product,
                         quantity = currentQty,
                         onDecrement = {
-                            if (currentQty > 0L) {
+                            if (OrderSummaryCalculator.canDecrement(currentQty)) {
                                 quantities[product.id] = currentQty - 1L
                             }
                         },
                         onIncrement = {
-                            if (currentQty < product.stockQuantity) {
+                            if (OrderSummaryCalculator.canIncrement(product, currentQty)) {
                                 quantities[product.id] = currentQty + 1L
                             }
                         },
@@ -367,23 +361,18 @@ fun NewOrderSheet(
                     }
                     Button(
                         onClick = {
-                            when {
-                                customerName.trim().isBlank() ->
-                                    validationError = "Ingresa el nombre del cliente."
-                                selectedLines.isEmpty() ->
-                                    validationError = "Selecciona al menos un producto del inventario."
-                                selectedLines.size > 30 ->
-                                    validationError = "Máximo 30 líneas de producto por pedido."
-                                else -> {
-                                    validationError = null
-                                    onConfirmOrder(
-                                        customerName.trim(),
-                                        customerContact.trim(),
-                                        selectedChannel,
-                                        notes.trim(),
-                                        selectedLines,
-                                    )
-                                }
+                            val formError = OrderSummaryCalculator.validateOrderForm(customerName, selectedLines)
+                            if (formError != null) {
+                                validationError = formError
+                            } else {
+                                validationError = null
+                                onConfirmOrder(
+                                    customerName.trim(),
+                                    customerContact.trim(),
+                                    selectedChannel,
+                                    notes.trim(),
+                                    selectedLines,
+                                )
                             }
                         },
                         enabled = !isBusy,

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.Order
 import com.example.data.model.OrderStatus
 import com.example.data.model.UiState
+import com.example.domain.OrdersLogic
 import com.example.ui.components.EmptyStatePanel
 import com.example.ui.components.OrderChannelBadge
 import com.example.ui.components.OrderStatusBadge
@@ -99,16 +100,7 @@ fun OrdersScreen(
         is UiState.Success -> {
             val allOrders = ordersState.data
             val filteredOrders = remember(allOrders, searchQuery, selectedStatus) {
-                val query = searchQuery.trim().lowercase(Locale.getDefault())
-                allOrders.filter { order ->
-                    val matchesStatus = selectedStatus == null || order.statusEnum() == selectedStatus
-                    val matchesQuery = query.isBlank() ||
-                        order.customerName.lowercase(Locale.getDefault()).contains(query) ||
-                        order.customerContact.lowercase(Locale.getDefault()).contains(query) ||
-                        order.channelEnum().label.lowercase(Locale.getDefault()).contains(query) ||
-                        order.items.any { it.productName.lowercase(Locale.getDefault()).contains(query) }
-                    matchesStatus && matchesQuery
-                }
+                OrdersLogic.filterOrders(allOrders, searchQuery, selectedStatus)
             }
 
             LazyColumn(

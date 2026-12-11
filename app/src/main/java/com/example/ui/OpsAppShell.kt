@@ -60,9 +60,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.firebase.GoogleAuthManager
 import com.example.data.model.Product
 import com.example.data.model.UiState
+import com.example.domain.AppMenuOption
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.InventoryScreen
-import com.example.ui.screens.InventoryStockFilter
 import com.example.ui.screens.NewOrderSheet
 import com.example.ui.screens.OrdersScreen
 import com.example.ui.screens.ProductEditorSheet
@@ -78,15 +78,11 @@ import com.example.ui.theme.SilverText
 import com.example.ui.theme.SlateSurface
 import com.example.ui.viewmodel.OpsViewModel
 
-enum class OpsTab(
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-) {
-    DASHBOARD("Resumen", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    ORDERS("Pedidos", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
-    INVENTORY("Inventario", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
-    TEAM("Equipo", Icons.Filled.Group, Icons.Outlined.Group),
+private fun AppMenuOption.icon(selected: Boolean): ImageVector = when (this) {
+    AppMenuOption.DASHBOARD -> if (selected) Icons.Filled.Dashboard else Icons.Outlined.Dashboard
+    AppMenuOption.ORDERS -> if (selected) Icons.AutoMirrored.Filled.ReceiptLong else Icons.AutoMirrored.Outlined.ReceiptLong
+    AppMenuOption.INVENTORY -> if (selected) Icons.Filled.Inventory2 else Icons.Outlined.Inventory2
+    AppMenuOption.TEAM -> if (selected) Icons.Filled.Group else Icons.Outlined.Group
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,9 +103,9 @@ fun OpsAppShell(
     val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val currentTab by viewModel.currentMenuOption.collectAsStateWithLifecycle()
+    val inventoryInitialFilter by viewModel.inventoryStockFilter.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf(OpsTab.DASHBOARD) }
-    var inventoryInitialFilter by remember { mutableStateOf(InventoryStockFilter.ALL) }
     var showProductEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var showNewOrderSheet by remember { mutableStateOf(false) }
@@ -123,8 +119,8 @@ fun OpsAppShell(
     }
 
     // Regresar al Resumen al presionar Atrás en pestañas secundarias
-    BackHandler(enabled = currentTab != OpsTab.DASHBOARD) {
-        currentTab = OpsTab.DASHBOARD
+    BackHandler(enabled = currentTab.isSecondaryScreen()) {
+        viewModel.navigateBackToDashboard()
     }
 
     val allProducts = (productsState as? UiState.Success)?.data.orEmpty()
@@ -161,10 +157,7 @@ fun OpsAppShell(
                     actions = {
                         if (lowStockCount > 0) {
                             Surface(
-                                onClick = {
-                                    inventoryInitialFilter = InventoryStockFilter.LOW_STOCK
-                                    currentTab = OpsTab.INVENTORY
-                                },
+                                onClick = { viewModel.openInventoryLowStockAlerts() },
                                 shape = RoundedCornerShape(999.dp),
                                 color = AmberContainer,
                                 border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.6f)),
@@ -187,19 +180,14 @@ fun OpsAppShell(
                     NavigationBar(
                         containerColor = SlateSurface,
                     ) {
-                        OpsTab.entries.forEach { tab ->
+                        AppMenuOption.entries.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    if (tab == OpsTab.INVENTORY) {
-                                        inventoryInitialFilter = InventoryStockFilter.ALL
-                                    }
-                                    currentTab = tab
-                                },
+                                onClick = { viewModel.selectMenuOption(tab) },
                                 icon = {
                                     Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        imageVector = tab.icon(selected),
                                         contentDescription = tab.label,
                                     )
                                 },
@@ -211,14 +199,14 @@ fun OpsAppShell(
                                     unselectedIconColor = SilverText,
                                     unselectedTextColor = SilverText,
                                 ),
-                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                                modifier = Modifier.testTag(tab.testTag),
                             )
                         }
                     }
                 }
             },
             floatingActionButton = {
-                if (currentTab == OpsTab.DASHBOARD || currentTab == OpsTab.ORDERS) {
+                if (currentTab.showsNewOrderButton()) {
                     ExtendedFloatingActionButton(
                         onClick = { showNewOrderSheet = true },
                         containerColor = EmeraldPrimary,
@@ -251,19 +239,14 @@ fun OpsAppShell(
                         modifier = Modifier.fillMaxHeight(),
                     ) {
                         Spacer(modifier = Modifier.size(12.dp))
-                        OpsTab.entries.forEach { tab ->
+                        AppMenuOption.entries.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = {
-                                    if (tab == OpsTab.INVENTORY) {
-                                        inventoryInitialFilter = InventoryStockFilter.ALL
-                                    }
-                                    currentTab = tab
-                                },
+                                onClick = { viewModel.selectMenuOption(tab) },
                                 icon = {
                                     Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        imageVector = tab.icon(selected),
                                         contentDescription = tab.label,
                                     )
                                 },
@@ -287,18 +270,17 @@ fun OpsAppShell(
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     when (currentTab) {
-                        OpsTab.DASHBOARD -> DashboardScreen(
+                        AppMenuOption.DASHBOARD -> DashboardScreen(
                             metrics = metrics,
                             onNavigateToInventoryAlerts = {
-                                inventoryInitialFilter = InventoryStockFilter.LOW_STOCK
-                                currentTab = OpsTab.INVENTORY
+                                viewModel.openInventoryLowStockAlerts()
                             },
                             onNavigateToOrders = {
-                                currentTab = OpsTab.ORDERS
+                                viewModel.selectMenuOption(AppMenuOption.ORDERS)
                             },
                         )
 
-                        OpsTab.ORDERS -> OrdersScreen(
+                        AppMenuOption.ORDERS -> OrdersScreen(
                             ordersState = ordersState,
                             onNewOrderClick = { showNewOrderSheet = true },
                             onChangeOrderStatus = { order, newStatus ->
@@ -306,7 +288,7 @@ fun OpsAppShell(
                             },
                         )
 
-                        OpsTab.INVENTORY -> InventoryScreen(
+                        AppMenuOption.INVENTORY -> InventoryScreen(
                             productsState = productsState,
                             initialFilter = inventoryInitialFilter,
                             onAddProductClick = {
@@ -325,7 +307,7 @@ fun OpsAppShell(
                             },
                         )
 
-                        OpsTab.TEAM -> TeamScreen(
+                        AppMenuOption.TEAM -> TeamScreen(
                             currentUserId = viewModel.currentUserId,
                             currentUserEmail = viewModel.currentUserEmail,
                             currentUserName = viewModel.currentUserName,
