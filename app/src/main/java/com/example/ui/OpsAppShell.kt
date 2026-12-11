@@ -16,15 +16,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -47,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +56,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.firebase.signOut
+import com.example.data.firebase.GoogleAuthManager
 import com.example.data.model.Product
 import com.example.data.model.UiState
 import com.example.ui.screens.DashboardScreen
@@ -79,7 +77,6 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SilverText
 import com.example.ui.theme.SlateSurface
 import com.example.ui.viewmodel.OpsViewModel
-import kotlinx.coroutines.launch
 
 enum class OpsTab(
     val label: String,
@@ -87,7 +84,7 @@ enum class OpsTab(
     val unselectedIcon: ImageVector,
 ) {
     DASHBOARD("Resumen", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-    ORDERS("Pedidos", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
+    ORDERS("Pedidos", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
     INVENTORY("Inventario", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
     TEAM("Equipo", Icons.Filled.Group, Icons.Outlined.Group),
 }
@@ -99,8 +96,6 @@ fun OpsAppShell(
     onSignedOut: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val workspacesState by viewModel.workspacesState.collectAsStateWithLifecycle()
@@ -318,6 +313,9 @@ fun OpsAppShell(
                                 editingProduct = null
                                 showProductEditor = true
                             },
+                            onLoadStarterCatalog = {
+                                viewModel.loadStarterGroceryCatalog()
+                            },
                             onEditProductClick = { product ->
                                 editingProduct = product
                                 showProductEditor = true
@@ -339,18 +337,14 @@ fun OpsAppShell(
                             onSelectWorkspace = { viewModel.selectWorkspace(it) },
                             onRenameWorkspace = { viewModel.renameWorkspace(it) },
                             onInviteMember = { email, onSuccess ->
-                                viewModel.inviteMember(email, onSuccess)
+                                viewModel.inviteMember(email) { onSuccess() }
                             },
                             onAcceptIncomingInvite = { viewModel.acceptIncomingInvite(it) },
                             onApproveAcceptedInvite = { viewModel.approveAcceptedInvite(it) },
                             onRevokeInvite = { viewModel.revokeInvite(it) },
                             onSignOutClick = {
-                                scope.launch {
-                                    signOut(
-                                        credentialManager = credentialManager,
-                                        scope = scope,
-                                        onSignOutComplete = onSignedOut,
-                                    )
+                                GoogleAuthManager.signOut(context) {
+                                    onSignedOut()
                                 }
                             },
                         )
@@ -367,16 +361,15 @@ fun OpsAppShell(
             onDismiss = { showProductEditor = false },
             onSave = { name, desc, cat, cost, price, stock, threshold ->
                 viewModel.saveProduct(
-                    editingProductId = editingProduct?.id,
-                    name = name,
-                    description = desc,
-                    category = cat,
-                    unitCost = cost,
-                    salePrice = price,
-                    stockQuantity = stock,
-                    lowStockThreshold = threshold,
-                    onSuccess = { showProductEditor = false },
-                )
+                    editingProduct?.id,
+                    name,
+                    desc,
+                    cat,
+                    cost,
+                    price,
+                    stock,
+                    threshold,
+                ) { showProductEditor = false }
             },
         )
     }
@@ -385,16 +378,18 @@ fun OpsAppShell(
         NewOrderSheet(
             products = allProducts,
             isBusy = isBusy,
+            onLoadStarterCatalog = {
+                viewModel.loadStarterGroceryCatalog()
+            },
             onDismiss = { showNewOrderSheet = false },
             onConfirmOrder = { customerName, customerContact, channel, notes, lines ->
                 viewModel.createOrder(
-                    customerName = customerName,
-                    customerContact = customerContact,
-                    channel = channel,
-                    notes = notes,
-                    lines = lines,
-                    onSuccess = { showNewOrderSheet = false },
-                )
+                    customerName,
+                    customerContact,
+                    channel,
+                    notes,
+                    lines,
+                ) { showNewOrderSheet = false }
             },
         )
     }

@@ -76,6 +76,7 @@ fun InventoryScreen(
     productsState: UiState<List<Product>>,
     initialFilter: InventoryStockFilter,
     onAddProductClick: () -> Unit,
+    onLoadStarterCatalog: () -> Unit,
     onEditProductClick: (Product) -> Unit,
     onDeleteProductClick: (Product) -> Unit,
     modifier: Modifier = Modifier,
@@ -271,14 +272,22 @@ fun InventoryScreen(
                             },
                             action = if (allProducts.isEmpty()) {
                                 {
-                                    Button(
-                                        onClick = onAddProductClick,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = EmeraldPrimary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        ),
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text("Agregar primer producto")
+                                        Button(
+                                            onClick = onAddProductClick,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = EmeraldPrimary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                            ),
+                                        ) {
+                                            Text("Agregar primer producto")
+                                        }
+                                        TextButton(onClick = onLoadStarterCatalog) {
+                                            Text("Cargar catálogo de abarrotes")
+                                        }
                                     }
                                 }
                             } else null,
@@ -297,6 +306,7 @@ fun InventoryScreen(
                 item { Spacer(modifier = Modifier.height(72.dp)) }
             }
         }
+        else -> {}
     }
 
     val pendingDelete = productToDelete

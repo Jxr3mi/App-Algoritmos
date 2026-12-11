@@ -396,3 +396,48 @@ test("Workspace invites: verified email enforcement and spoofing protection", as
     })
   );
 });
+
+test("Starter grocery catalog: filtered limit(1) check and batch seed succeed", async () => {
+  await seedWorkspaceWithAlice();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const productsCol = aliceDb.collection("workspaces").doc("ws_1").collection("products");
+
+  // Unfiltered limit(1) query MUST fail under zero-trust rules (regression guard)
+  await assertFails(productsCol.limit(1).get());
+
+  // Filtered memberUids limit(1) query MUST succeed
+  await assertSucceeds(
+    productsCol.where("memberUids", "array-contains", ALICE_UID).limit(1).get()
+  );
+
+  // Batch seeding grocery items succeeds
+  const batch = aliceDb.batch();
+  const starterNames = [
+    ["Leche Entera 1L", "Lácteos", 0.95, 1.5, 24, 6],
+    ["Arroz Extra 1 kg", "Granos y Cereales", 1.1, 1.75, 30, 8],
+    ["Azúcar Blanca 1 kg", "Endulzantes", 0.9, 1.45, 25, 6],
+    ["Gaseosa 1.5L", "Bebidas", 1.2, 2.0, 18, 5],
+    ["Piqueo Surtido", "Snacks", 0.75, 1.35, 20, 5],
+    ["Agua Mineral 600ml", "Bebidas", 0.3, 0.75, 40, 10],
+    ["Harina de Trigo 1 kg", "Harinas", 0.85, 1.4, 22, 6],
+    ["Mermelada de Fresa 300g", "Desayunos", 1.35, 2.25, 14, 4],
+    ["Mantequilla con Sal 200g", "Lácteos", 1.4, 2.3, 15, 4],
+  ];
+  for (const [name, category, unitCost, salePrice, stockQuantity, lowStockThreshold] of starterNames) {
+    batch.set(productsCol.doc(), {
+      workspaceId: "ws_1",
+      memberUids: [ALICE_UID],
+      name,
+      description: "Producto de abarrotes",
+      category,
+      unitCost,
+      salePrice,
+      stockQuantity,
+      lowStockThreshold,
+      createdAt: pastDate(4000),
+      updatedAt: pastDate(4000),
+    });
+  }
+  await assertSucceeds(batch.commit());
+});
+

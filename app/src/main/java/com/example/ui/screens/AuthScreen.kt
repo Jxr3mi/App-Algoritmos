@@ -22,10 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +51,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.data.firebase.onGoogleSignInClicked
+import com.example.data.firebase.GoogleAuthManager
 import com.example.ui.theme.CobaltSecondary
 import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.CrimsonDanger
@@ -73,8 +71,6 @@ fun AuthScreen(
     onAuthSuccess: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -181,7 +177,7 @@ fun AuthScreen(
                                 text = "Inventario con costos, precios y alertas por umbral",
                             )
                             AuthFeatureRow(
-                                icon = Icons.Default.ReceiptLong,
+                                icon = Icons.AutoMirrored.Filled.ReceiptLong,
                                 tint = EmeraldPrimary,
                                 text = "Registro ágil de pedidos con descuento automático de stock",
                             )
@@ -213,19 +209,23 @@ fun AuthScreen(
                             onClick = {
                                 errorMessage = null
                                 isLoading = true
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        isLoading = false
-                                        onAuthSuccess()
+                                GoogleAuthManager.signInWithGoogle(
+                                    context,
+                                    object : GoogleAuthManager.AuthCallback {
+                                        override fun onSuccess() {
+                                            isLoading = false
+                                            onAuthSuccess()
+                                        }
+
+                                        override fun onError(message: String) {
+                                            isLoading = false
+                                            errorMessage = message
+                                        }
+
+                                        override fun onCancelled() {
+                                            isLoading = false
+                                        }
                                     },
-                                    onAuthError = { msg ->
-                                        isLoading = false
-                                        errorMessage = msg
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { isLoading = false },
                                 )
                             },
                             enabled = !isLoading,

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -7,28 +8,25 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.firebase.attemptAutoSignIn
-import com.example.data.firebase.authStateFlow
+import com.example.data.firebase.GoogleAuthManager
 import com.example.data.repository.OpsRepository
 import com.example.ui.OpsAppShell
 import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.OpsPulseTheme
 import com.example.ui.viewmodel.OpsViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
@@ -47,22 +45,23 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+fun AppNavigation(auth: FirebaseAuth = FirebaseAuth.getInstance()) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var currentUser by remember(auth) { mutableStateOf(auth.currentUser) }
 
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    DisposableEffect(auth) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+        }
+        auth.addAuthStateListener(listener)
+        onDispose {
+            auth.removeAuthStateListener(listener)
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (auth.currentUser == null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {},
-                onUnauthenticated = {},
-                scope = scope,
-            )
+            GoogleAuthManager.attemptAutoSignIn(context, {}, {})
         }
     }
 
@@ -81,11 +80,20 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                         }
                         val databaseId = app.getString(R.string.firestore_database_id)
                         val db = FirebaseFirestore.getInstance(databaseId)
+                        val prefs = app.getSharedPreferences("opspulse_prefs", Context.MODE_PRIVATE)
                         OpsViewModel(
-                            repository = OpsRepository(db, auth),
-                            currentUserId = uid,
-                            currentUserEmail = user.email,
-                            currentUserName = user.displayName,
+                            OpsRepository(db, auth),
+                            uid,
+                            user.email ?: "",
+                            user.displayName ?: "",
+                            object : OpsViewModel.WorkspaceSeedStore {
+                                override fun isSeeded(workspaceId: String): Boolean =
+                                    prefs.getBoolean("seeded_grocery_v2_$workspaceId", false)
+
+                                override fun markSeeded(workspaceId: String) {
+                                    prefs.edit().putBoolean("seeded_grocery_v2_$workspaceId", true).apply()
+                                }
+                            },
                         )
                     }
                 },

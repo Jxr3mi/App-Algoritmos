@@ -45,25 +45,12 @@ import com.example.ui.theme.SlateSurface
 import com.example.ui.theme.SlateSurfaceVariant
 import com.example.ui.theme.VioletAccent
 import com.example.ui.theme.VioletContainer
+import com.example.domain.FormatUtils
 import com.google.firebase.Timestamp
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Locale
 
-private val usdFormatter: NumberFormat by lazy {
-    NumberFormat.getCurrencyInstance(Locale.US).apply {
-        minimumFractionDigits = 2
-        maximumFractionDigits = 2
-    }
-}
+fun formatUsd(amount: Double): String = FormatUtils.formatUsd(amount)
 
-fun formatUsd(amount: Double): String = usdFormatter.format(amount)
-
-fun formatOrderDate(timestamp: Timestamp?): String {
-    val date = timestamp?.toDate() ?: return "Recién registrado"
-    val formatter = SimpleDateFormat("dd MMM · HH:mm", Locale("es", "ES"))
-    return formatter.format(date)
-}
+fun formatOrderDate(timestamp: Timestamp?): String = FormatUtils.formatOrderDate(timestamp)
 
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 

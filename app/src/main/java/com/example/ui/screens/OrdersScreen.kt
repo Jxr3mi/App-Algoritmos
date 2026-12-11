@@ -17,9 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -198,7 +198,7 @@ fun OrdersScreen(
                 if (filteredOrders.isEmpty()) {
                     item {
                         EmptyStatePanel(
-                            icon = Icons.Default.ReceiptLong,
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
                             title = if (allOrders.isEmpty()) "Sin pedidos aún" else "Sin resultados",
                             description = if (allOrders.isEmpty()) {
                                 "Registra manualmente los pedidos de WhatsApp, redes sociales o llamadas para llevar control y descontar stock al instante."
@@ -238,6 +238,7 @@ fun OrdersScreen(
                 item { Spacer(modifier = Modifier.height(72.dp)) }
             }
         }
+        else -> {}
     }
 
     val cancelTarget = orderPendingCancel
