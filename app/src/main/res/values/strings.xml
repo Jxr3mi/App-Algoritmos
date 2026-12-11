@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">OpsPulse</string>
+    <string name="auth_title">OpsPulse Back-Office</string>
+    <string name="auth_subtitle">Panel privado de operaciones, inventario y finanzas para tu equipo interno.</string>
+    <string name="auth_sign_in_google">Iniciar sesión con Google</string>
+    <string name="nav_dashboard">Resumen</string>
+    <string name="nav_orders">Pedidos</string>
+    <string name="nav_inventory">Inventario</string>
+    <string name="nav_team">Equipo</string>
+    <string name="action_new_order">Nuevo Pedido</string>
+    <string name="action_new_product">Nuevo Producto</string>
+    <string name="action_sign_out">Cerrar sesión</string>
+</resources>

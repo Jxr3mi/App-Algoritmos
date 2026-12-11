@@ -1,0 +1,376 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Red de seguridad global por defecto
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers globales ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidMemberList(members) {
+      return members is list &&
+             members.size() >= 1 &&
+             members.size() <= 25 &&
+             members[0] is string &&
+             members[0].size() >= 1 &&
+             members[0].size() <= 128;
+    }
+
+    function getWorkspace(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function isWorkspaceExists(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() &&
+             isWorkspaceExists(workspaceId) &&
+             getWorkspace(workspaceId).data.ownerId == request.auth.uid;
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() &&
+             isWorkspaceExists(workspaceId) &&
+             (request.auth.uid in getWorkspace(workspaceId).data.memberUids);
+    }
+
+    // --- Validadores de esquema por entidad ---
+    function isValidWorkspace(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidMemberList(data.memberUids) &&
+             (data.ownerId in data.memberUids) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduct(data, workspaceId) {
+      return data.workspaceId is string && data.workspaceId == workspaceId &&
+             isValidMemberList(data.memberUids) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() <= 400 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 1000000 &&
+             data.salePrice is number && data.salePrice >= 0 && data.salePrice <= 1000000 &&
+             data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 1000000 &&
+             data.lowStockThreshold is int && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrderChannel(channel) {
+      return channel in ['WHATSAPP', 'SOCIAL', 'PHONE', 'IN_PERSON'];
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['PENDING', 'PREPARING', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+             item.keys().hasAll(['productId', 'productName', 'quantity', 'unitCost', 'salePrice']) &&
+             item.keys().hasOnly(['productId', 'productName', 'quantity', 'unitCost', 'salePrice']) &&
+             item.productId is string && item.productId.size() >= 1 && item.productId.size() <= 128 &&
+             item.productName is string && item.productName.size() >= 1 && item.productName.size() <= 100 &&
+             item.quantity is int && item.quantity >= 1 && item.quantity <= 100000 &&
+             item.unitCost is number && item.unitCost >= 0 && item.unitCost <= 1000000 &&
+             item.salePrice is number && item.salePrice >= 0 && item.salePrice <= 1000000;
+    }
+
+    function isValidOrder(data, workspaceId) {
+      return data.workspaceId is string && data.workspaceId == workspaceId &&
+             isValidMemberList(data.memberUids) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+             data.customerContact is string && data.customerContact.size() <= 80 &&
+             isValidOrderChannel(data.channel) &&
+             isValidOrderStatus(data.status) &&
+             data.notes is string && data.notes.size() <= 400 &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+             isValidOrderItem(data.items[0]) &&
+             data.totalRevenue is number && data.totalRevenue >= 0 && data.totalRevenue <= 100000000 &&
+             data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 100000000 &&
+             data.netProfit is number && data.netProfit >= -100000000 && data.netProfit <= 100000000 &&
+             data.stockDeducted is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvite(data) {
+      return data.workspaceId is string && isValidId(data.workspaceId) &&
+             data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 120 &&
+             data.acceptedUid is string && data.acceptedUid.size() <= 128 &&
+             data.status in ['PENDING', 'ACCEPTED', 'COMPLETED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Colección: /workspaces/{workspaceId} ---
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() &&
+                    isValidId(workspaceId) &&
+                    (request.auth.uid in existing().memberUids);
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().keys().hasAll(['name', 'ownerId', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'ownerId', 'memberUids', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().ownerId in incoming().memberUids) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       existing().ownerId == request.auth.uid;
+
+      // --- Subcolección: /workspaces/{workspaceId}/products/{productId} ---
+      match /products/{productId} {
+        allow get: if isSignedIn() &&
+                      isValidId(workspaceId) &&
+                      isValidId(productId) &&
+                      (request.auth.uid in existing().memberUids);
+
+        allow list: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(productId) &&
+                         isValidProduct(incoming(), workspaceId) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().keys().hasAll([
+                           'workspaceId', 'memberUids', 'name', 'description', 'category',
+                           'unitCost', 'salePrice', 'stockQuantity', 'lowStockThreshold',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'workspaceId', 'memberUids', 'name', 'description', 'category',
+                           'unitCost', 'salePrice', 'stockQuantity', 'lowStockThreshold',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isWorkspaceMember(workspaceId) &&
+                         incoming().memberUids == getWorkspace(workspaceId).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(productId) &&
+                         isValidProduct(incoming(), workspaceId) &&
+                         (request.auth.uid in existing().memberUids) &&
+                         incoming().workspaceId == existing().workspaceId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Acción 1: Edición de producto en inventario
+                           (
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'name', 'description', 'category', 'unitCost', 'salePrice',
+                               'stockQuantity', 'lowStockThreshold', 'updatedAt'
+                             ])
+                           ) ||
+                           // Acción 2: Descuento o restauración transaccional de stock
+                           (
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['stockQuantity', 'updatedAt'])
+                           ) ||
+                           // Acción 3: Sincronización de miembros por el propietario
+                           (
+                             isWorkspaceOwner(workspaceId) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(productId) &&
+                         (request.auth.uid in existing().memberUids);
+      }
+
+      // --- Subcolección: /workspaces/{workspaceId}/orders/{orderId} ---
+      match /orders/{orderId} {
+        allow get: if isSignedIn() &&
+                      isValidId(workspaceId) &&
+                      isValidId(orderId) &&
+                      (request.auth.uid in existing().memberUids);
+
+        allow list: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(orderId) &&
+                         isValidOrder(incoming(), workspaceId) &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().status == 'PENDING' &&
+                         incoming().stockDeducted == true &&
+                         incoming().keys().hasAll([
+                           'workspaceId', 'memberUids', 'createdByUid', 'customerName',
+                           'customerContact', 'channel', 'status', 'notes', 'items',
+                           'totalRevenue', 'totalCost', 'netProfit', 'stockDeducted',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'workspaceId', 'memberUids', 'createdByUid', 'customerName',
+                           'customerContact', 'channel', 'status', 'notes', 'items',
+                           'totalRevenue', 'totalCost', 'netProfit', 'stockDeducted',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isWorkspaceMember(workspaceId) &&
+                         incoming().memberUids == getWorkspace(workspaceId).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(orderId) &&
+                         isValidOrder(incoming(), workspaceId) &&
+                         (request.auth.uid in existing().memberUids) &&
+                         incoming().workspaceId == existing().workspaceId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().items == existing().items &&
+                         incoming().totalRevenue == existing().totalRevenue &&
+                         incoming().totalCost == existing().totalCost &&
+                         incoming().netProfit == existing().netProfit &&
+                         (
+                           // Acción 1: Avance de estado operativo (bloqueado si ya está CANCELLED)
+                           (
+                             existing().status != 'CANCELLED' &&
+                             incoming().status != 'CANCELLED' &&
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().stockDeducted == existing().stockDeducted &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                           ) ||
+                           // Acción 2: Cancelación de pedido y restauración de stock
+                           (
+                             existing().status != 'CANCELLED' &&
+                             incoming().status == 'CANCELLED' &&
+                             incoming().stockDeducted == false &&
+                             incoming().memberUids == existing().memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stockDeducted', 'updatedAt'])
+                           ) ||
+                           // Acción 3: Sincronización de miembros por el propietario
+                           (
+                             isWorkspaceOwner(workspaceId) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(orderId) &&
+                         isWorkspaceOwner(workspaceId);
+      }
+    }
+
+    // --- Colección: /workspace_invites/{inviteId} ---
+    match /workspace_invites/{inviteId} {
+      allow get: if isSignedIn() &&
+                    isValidId(inviteId) &&
+                    (
+                      existing().ownerId == request.auth.uid ||
+                      (
+                        request.auth.token.email_verified == true &&
+                        request.auth.token.email is string &&
+                        existing().invitedEmail == request.auth.token.email.lower()
+                      )
+                    );
+
+      allow list: if isSignedIn() &&
+                     (
+                       resource.data.ownerId == request.auth.uid ||
+                       (
+                         request.auth.token.email_verified == true &&
+                         request.auth.token.email is string &&
+                         resource.data.invitedEmail == request.auth.token.email.lower()
+                       )
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidInvite(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().acceptedUid == '' &&
+                       isWorkspaceOwner(incoming().workspaceId) &&
+                       incoming().keys().hasAll([
+                         'workspaceId', 'workspaceName', 'ownerId', 'invitedEmail',
+                         'acceptedUid', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'workspaceId', 'workspaceName', 'ownerId', 'invitedEmail',
+                         'acceptedUid', 'status', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidInvite(incoming()) &&
+                       incoming().workspaceId == existing().workspaceId &&
+                       incoming().workspaceName == existing().workspaceName &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().invitedEmail == existing().invitedEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Acción 1: El invitado verificado acepta la invitación
+                         (
+                           existing().status == 'PENDING' &&
+                           request.auth.token.email_verified == true &&
+                           request.auth.token.email is string &&
+                           existing().invitedEmail == request.auth.token.email.lower() &&
+                           incoming().status == 'ACCEPTED' &&
+                           incoming().acceptedUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedUid', 'updatedAt'])
+                         ) ||
+                         // Acción 2: El propietario completa la sincronización de membresía
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           existing().status == 'ACCEPTED' &&
+                           incoming().status == 'COMPLETED' &&
+                           incoming().acceptedUid == existing().acceptedUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       existing().ownerId == request.auth.uid;
+    }
+  }
+}

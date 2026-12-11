@@ -1,0 +1,258 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Espacio de trabajo privado del negocio compartido entre los miembros del equipo.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Nombre comercial del negocio"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario principal del espacio de trabajo"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Lista acotada de UIDs de miembros autorizados (máximo 25)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al crear el espacio (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor de última actualización (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": ["name", "ownerId", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Producto del inventario interno con costos, precio de venta, stock y umbral editable de alerta.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "ID del espacio de trabajo al que pertenece el producto"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "UIDs autorizados desnormalizados para consultas en tiempo real seguras"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre del producto"
+        },
+        "description": {
+          "type": "string",
+          "description": "Descripción operativa o notas del producto"
+        },
+        "category": {
+          "type": "string",
+          "description": "Categoría del producto"
+        },
+        "unitCost": {
+          "type": "number",
+          "description": "Costo de compra o producción en USD"
+        },
+        "salePrice": {
+          "type": "number",
+          "description": "Precio de venta al público en USD"
+        },
+        "stockQuantity": {
+          "type": "integer",
+          "description": "Cantidad actual disponible en inventario"
+        },
+        "lowStockThreshold": {
+          "type": "integer",
+          "description": "Umbral editable por producto para activar alerta visual de poco stock"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor de creación (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor de actualización (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "memberUids",
+        "name",
+        "description",
+        "category",
+        "unitCost",
+        "salePrice",
+        "stockQuantity",
+        "lowStockThreshold",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido registrado manualmente desde canales externos con snapshot financiero y estado de entrega.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "ID del espacio de trabajo"
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "UIDs autorizados desnormalizados del equipo"
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID del operador que registró el pedido"
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Nombre del cliente"
+        },
+        "customerContact": {
+          "type": "string",
+          "description": "Teléfono, usuario o referencia de contacto del cliente"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["WHATSAPP", "SOCIAL", "PHONE", "IN_PERSON"],
+          "description": "Canal de recepción del pedido"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "PREPARING", "SHIPPED", "DELIVERED", "CANCELLED"],
+          "description": "Estado operativo actual del pedido"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas internas del pedido"
+        },
+        "items": {
+          "type": "array",
+          "description": "Líneas de productos vendidos (máximo 30 líneas)"
+        },
+        "totalRevenue": {
+          "type": "number",
+          "description": "Monto total vendido en USD"
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "Costo total de los productos vendidos en USD"
+        },
+        "netProfit": {
+          "type": "number",
+          "description": "Ganancia neta del pedido (totalRevenue - totalCost) en USD"
+        },
+        "stockDeducted": {
+          "type": "boolean",
+          "description": "Indica si el stock está actualmente descontado del inventario"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor de registro del pedido (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor de última actualización (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "memberUids",
+        "createdByUid",
+        "customerName",
+        "customerContact",
+        "channel",
+        "status",
+        "notes",
+        "items",
+        "totalRevenue",
+        "totalCost",
+        "netProfit",
+        "stockDeducted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Invitación nominal por correo Google verificada para incorporar un operador al espacio de trabajo.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "ID del espacio de trabajo destino"
+        },
+        "workspaceName": {
+          "type": "string",
+          "description": "Nombre del negocio mostrado al invitado"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario que emitió la invitación"
+        },
+        "invitedEmail": {
+          "type": "string",
+          "description": "Correo electrónico de Google en minúsculas del operador invitado"
+        },
+        "acceptedUid": {
+          "type": "string",
+          "description": "UID del usuario que aceptó la invitación"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACCEPTED", "COMPLETED"],
+          "description": "Estado del flujo de incorporación"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al crear la invitación"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al actualizar la invitación"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "workspaceName",
+        "ownerId",
+        "invitedEmail",
+        "acceptedUid",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Espacios de trabajo del negocio y lista de miembros autorizados"
+    },
+    "/workspaces/{workspaceId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo privado de inventario del negocio"
+    },
+    "/workspaces/{workspaceId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Registro operativo y financiero de pedidos del negocio"
+    },
+    "/workspace_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Invitaciones verificadas para incorporar miembros al equipo"
+    }
+  }
+}

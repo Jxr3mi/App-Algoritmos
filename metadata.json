@@ -1,0 +1,6 @@
+{
+  "name": "OpsPulse",
+  "description": "Panel administrativo interno para gestión de inventario, pedidos con descuento automático de stock y métricas de ventas y ganancias netas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
